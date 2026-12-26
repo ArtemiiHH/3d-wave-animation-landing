@@ -1,3 +1,5 @@
+import { rippleShader } from './ripples'
+
 const hash = /* glsl */ `
   float hash21(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -52,16 +54,22 @@ const backdropGlow = /* glsl */ `
 
 export const ribbonVertex = /* glsl */ `
   attribute vec3 aSurface;
+  attribute vec3 aFace;
   varying vec3 vSurface;
   varying vec3 vNormalW;
   varying vec3 vWorld;
   varying vec3 vRest;
   ${drift}
+  ${rippleShader}
   void main() {
     vSurface = aSurface;
     vRest = position;
-    vNormalW = normal;
-    vWorld = drift(position);
+    // Rings under the pointer push the whole sheet in and out, and tilt its light.
+    vec3 wave = ripple(vec2(aSurface.x, aSurface.y * SHEET_WIDTH));
+    vec3 up = normalize(vec3(0.08, 1.0, 0.0));
+    vec3 alongDir = normalize(cross(aFace, up));
+    vNormalW = normalize(normal - dot(normal, aFace) * (alongDir * wave.y + up * wave.z));
+    vWorld = drift(position + aFace * wave.x);
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }
 `
@@ -106,15 +114,18 @@ export const ribbonFragment = /* glsl */ `
     if (along > mix(uLeave + 5.0, 1000.0, uRide)) discard;
 
     vec3 L = normalize(vec3(-0.65, 0.35, 0.68));
-    float key = pow(dot(N, L) * 0.5 + 0.5, uContrast);
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    // Clamped: rounding can push a dot product past 1, and pow() of a negative is
+    // undefined. One such pixel is enough for the bloom to black out the frame.
+    float facing = clamp(dot(N, V), 0.0, 1.0);
+    float key = pow(clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0), uContrast);
+    float rim = pow(1.0 - facing, 3.0);
     float idle = 0.02 + key * 0.62 + rim * 0.3;
     // While riding, some light travels with the camera so no stretch goes black.
-    float ride = 0.12 + key * 0.42 + max(dot(N, V), 0.0) * 0.25 + rim * 0.12;
+    float ride = 0.2 + key * 0.42 + facing * 0.34 + rim * 0.12;
     float light = mix(idle, ride, uRide);
 
     // The sheet glows along its top and sinks into darkness towards its foot.
-    light *= mix(0.16, 1.0, smoothstep(0.1, 0.95, across));
+    light *= mix(mix(0.16, 0.6, uRide), 1.0, smoothstep(0.1, 0.95, across));
     light += 0.05 * sin(along * 0.22) * across;
     // The narrow edges are the bright lines that draw the shape.
     float edge = smoothstep(0.35, 0.9, vSurface.z);
@@ -140,6 +151,12 @@ export const ribbonFragment = /* glsl */ `
     float fogStart = mix(24.0 + uFogShift, 14.0, uRide);
     float fogEnd = mix(60.0 + uFogShift, 58.0, uRide);
     vec3 behind = mix(uShadow, uDeep, backdropGlow(gl_FragCoord.xy / uResolution));
+    // Satin polish: soft lamps mirrored in the bends.
+    vec3 R = reflect(-V, N);
+    float lamps = pow(max(dot(R, normalize(vec3(-0.8, 0.15, 0.55))), 0.0), 26.0) * 0.3;
+    lamps += pow(max(dot(R, normalize(vec3(0.75, 0.3, 0.6))), 0.0), 40.0) * 0.2;
+    color += uGlow * lamps * mix(1.0, 0.4, uRide) * smoothstep(0.2, 0.8, across);
+
     color = mix(color, behind, smoothstep(fogStart, fogEnd, dist));
 
     gl_FragColor = vec4(color, 1.0);
@@ -230,7 +247,7 @@ export const beamFragment = /* glsl */ `
     float core = smoothstep(0.72, 1.0, x);
     float halo = x * x * 0.3;
     // Bright leading end, long fading tail.
-    float along = smoothstep(0.0, 0.06, y) * pow(1.0 - y, 1.4);
+    float along = smoothstep(0.0, 0.06, y) * pow(max(1.0 - y, 0.0), 1.4);
     float haze = 1.0 - smoothstep(28.0, 54.0, vDepth);
     vec3 color = mix(uGlow, vec3(0.9, 1.0, 0.96) * 1.8, core);
     gl_FragColor = vec4(color, (core + halo) * along * haze * uBeamPower);

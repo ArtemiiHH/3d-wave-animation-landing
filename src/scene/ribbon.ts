@@ -34,69 +34,78 @@ const EDGE: Knot[] = [
   { at: [5.35, -1.18, 4.39] },
   { at: [4.68, -0.83, 3.09] },
   { at: [3.15, -0.37, 1.37] },
-  { at: [1.44, 0.05, -0.18] },
   // Second fold
-  { at: [0.35, 0.28, -1.04] },
-  { at: [0.12, 0.37, -1.37] },
-  { at: [0.58, 0.38, -1.42] },
-  { at: [2.22, 0.24, -0.91] },
-  { at: [4, 0.02, -0.09] },
+  { at: [1.5, 0, 0.1] },
+  { at: [0.4, 0.2, -0.75] },
+  { at: [0, 0.4, -1.55] },
+  { at: [0.35, 0.6, -2.3] },
+  { at: [1.2, 0.68, -2.55] },
+  { at: [2.6, 0.5, -1.85] },
+  { at: [4.1, 0.15, -0.55] },
   { at: [5.58, -0.11, 0.39] },
   { at: [6.64, -0.04, 0.13] },
   { at: [6.99, 0.22, -0.81] },
   { at: [6.58, 0.66, -2.45] },
   { at: [5.49, 1.22, -4.55] },
   // Third fold
-  { at: [4.14, 1.71, -6.39] },
-  { at: [3.18, 1.94, -7.25] },
-  { at: [3.1, 1.98, -7.38] },
-  { at: [3.78, 1.91, -7.13] },
-  { at: [5.83, 1.49, -5.57], up: [0.16, 1, 0] },
-  { at: [7.8, 1.02, -3.79], up: [0.25, 1, 0] },
+  { at: [4.3, 1.68, -6.2] },
+  { at: [3.35, 1.86, -6.95] },
+  { at: [2.98, 2.03, -7.7] },
+  { at: [3.35, 2.22, -8.4] },
+  { at: [4.25, 2.24, -8.6] },
+  { at: [5.9, 1.8, -7], up: [0.16, 1, 0] },
+  { at: [7.8, 1.2, -4.6], up: [0.25, 1, 0] },
   { at: [9.45, 0.74, -2.75], up: [0.34, 1, 0] },
   { at: [10.87, 0.67, -2.5], up: [0.42, 1, 0] },
   { at: [11.66, 0.9, -3.37], up: [0.44, 1, 0] },
   { at: [11.82, 1.46, -5.45], up: [0.36, 1, 0] },
   { at: [11.51, 2.11, -7.89], up: [0.25, 1, 0] },
   // Fourth fold
-  { at: [10.99, 2.65, -9.9], up: [0.16, 1, 0] },
-  { at: [10.83, 2.78, -10.39] },
-  { at: [11.43, 2.73, -10.18] },
-  { at: [12.65, 2.47, -9.21] },
-  { at: [14.06, 2.11, -7.89] },
+  { at: [11, 2.68, -10], up: [0.16, 1, 0] },
+  { at: [11.2, 2.9, -10.9] },
+  { at: [12, 2.98, -11.3] },
+  { at: [13, 2.8, -10.7] },
+  { at: [14.4, 2.3, -8.9] },
   { at: [16.21, 1.75, -6.52] },
   { at: [19.42, 1.62, -6.04] },
   { at: [24, 1.8, -6.8], mark: 'leave' },
-  // The journey
-  { at: [31, 2.2, -8.5] },
-  { at: [40, 3.5, -15], up: [-0.3, 1, -0.2] },
-  { at: [44, 6, -27], up: [-0.4, 1, 0] },
-  { at: [38, 6, -39], up: [-0.2, 1, 0.3] },
-  { at: [26, 1, -46], up: [0, 1, 0] },
-  { at: [20, -4, -57], up: [0.4, 1, 0] },
-  { at: [28, -6, -70], up: [0.3, 1, 0.3] },
-  { at: [43, -1, -78], up: [0, 1, 0] },
-  { at: [53, 6, -91], up: [-0.4, 1, 0] },
-  { at: [51, 7, -107], up: [-0.3, 1, 0] },
-  { at: [46, 2, -124] },
+  // The journey: long, gentle waves, as it is ridden at high speed
+  { at: [33, 2.4, -9] },
+  { at: [44, 3.2, -15], up: [0, 1, 0] },
+  { at: [54, 3.6, -25], up: [-0.1, 1, 0] },
+  { at: [62, 3, -37], up: [-0.1, 1, 0.1] },
+  { at: [72, 2.4, -47], up: [0, 1, 0.1] },
+  { at: [85, 2.4, -54], up: [0.1, 1, 0] },
+  { at: [99, 3.2, -60], up: [0.1, 1, 0] },
+  { at: [111, 4, -69], up: [0, 1, 0] },
+  { at: [121, 4, -81], up: [-0.1, 1, 0] },
+  { at: [132, 3, -91], up: [-0.1, 1, 0.1] },
+  { at: [146, 2, -98], up: [0, 1, 0.1] },
+  { at: [159, 2, -106], up: [0.1, 1, 0] },
+  { at: [170, 3, -117], up: [0, 1, 0] },
+  { at: [182, 3, -128], up: [-0.1, 1, 0] },
+  { at: [194, 2.4, -140], up: [-0.1, 1, 0.1] },
+  { at: [208, 2, -149], up: [0, 1, 0.1] },
+  { at: [222, 2.4, -157] },
 ]
 const UPRIGHT: [number, number, number] = [0.08, 1, 0]
 
-const SAMPLES = 1100
+const SAMPLES = 1500
 const SMOOTHING_PASSES = 24
-/** Half the stretch of edge averaged for the camera's path, in world units. */
-const CALM = 6
-const FACE_STEPS = 14
-const CORNER_STEPS = 5
-const CORNER_RADIUS = 0.14
+/** Half the stretch averaged for the camera's path, in world units. */
+const CALM = 16
+const FACE_STEPS = 24
+const CORNER_STEPS = 8
+/** Half the thickness: the long edges are fully round. */
+const CORNER_RADIUS = THICKNESS / 2
 
 /** Position and orientation at one point of the top edge. */
 export interface EdgeFrame {
   position: THREE.Vector3
   tangent: THREE.Vector3
-  /** Up along the sheet; balls sit on the edge in this direction. */
+  /** Up along the sheet, towards its top edge. */
   up: THREE.Vector3
-  /** Out of the face of the sheet. */
+  /** Out of the wide face the balls roll on. */
   normal: THREE.Vector3
 }
 
@@ -208,6 +217,74 @@ export function createPath(): EdgePath {
   return { length, enter: at('enter'), leave: at('leave'), sample, calm }
 }
 
+export interface RollLine {
+  /** Length of the line the ball's centre follows. */
+  length: number
+  /** Ribbon distance once the ball has rolled `travel` along its own line. */
+  distanceAt: (travel: number) => number
+  /** The same without the changes of pace in the bends, for the camera. */
+  evenDistanceAt: (travel: number) => number
+}
+
+/**
+ * A ball rolls beside the ribbon's middle, so its way is shorter on the inside of a
+ * bend and longer on the outside. Measuring that line lets it keep a steady speed.
+ */
+export function createRollLine(
+  path: EdgePath,
+  from: number,
+  to: number,
+  depth: number,
+  out: number,
+): RollLine {
+  const frame = createFrame()
+  const point = new THREE.Vector3()
+  const previous = new THREE.Vector3()
+  const place = (distance: number) => {
+    path.sample(distance, frame)
+    return point
+      .copy(frame.position)
+      .addScaledVector(frame.up, -depth)
+      .addScaledVector(frame.normal, out)
+  }
+  const fine = 6000
+  const travelled = [0]
+  previous.copy(place(from))
+  for (let i = 1; i <= fine; i++) {
+    place(from + ((to - from) * i) / fine)
+    travelled.push(travelled[i - 1] + point.distanceTo(previous))
+    previous.copy(point)
+  }
+  const length = travelled[fine]
+
+  // The inverse, evenly spaced in travel.
+  const count = 3000
+  const distances: number[] = []
+  for (let i = 0, j = 0; i <= count; i++) {
+    const travel = (i / count) * length
+    while (j < fine - 1 && travelled[j + 1] < travel) j++
+    const step = travelled[j + 1] - travelled[j]
+    const blend = step > 0 ? Math.min((travel - travelled[j]) / step, 1) : 0
+    distances.push(from + ((to - from) * (j + blend)) / fine)
+  }
+  const reach = Math.round((8 / length) * count)
+  const soften = (values: number[]) => {
+    const sums = [0]
+    for (const v of values) sums.push(sums[sums.length - 1] + v)
+    return values.map((_, i) => {
+      const r = Math.min(reach, i, count - i)
+      return (sums[i + r + 1] - sums[i - r]) / (2 * r + 1)
+    })
+  }
+  const even = soften(soften(distances))
+  const read = (table: number[]) => (travel: number) => {
+    const x = THREE.MathUtils.clamp(travel / length, 0, 1) * count
+    const i = Math.min(Math.floor(x), count - 1)
+    return THREE.MathUtils.lerp(table[i], table[i + 1], x - i)
+  }
+  return { length, distanceAt: read(distances), evenDistanceAt: read(even) }
+}
+
 /** Cross-section: a tall slab with rounded edges. y is 0 at the top edge. */
 function createProfile() {
   const h = THICKNESS / 2 - CORNER_RADIUS
@@ -235,7 +312,11 @@ function createProfile() {
   corner(foot, h, 1)
   corner(foot, -h, 2)
   face(foot, top, -THICKNESS / 2)
-  return points
+  // The corners meet in the middle of a fully round edge; keep one point of each pair.
+  return points.filter((q, i) => {
+    const p = points[(i || points.length) - 1]
+    return Math.hypot(q.x - p.x, q.y - p.y) > 1e-6
+  })
 }
 
 export function createRibbon(path: EdgePath) {
@@ -244,6 +325,8 @@ export function createRibbon(path: EdgePath) {
   const position = new Float32Array((SAMPLES + 1) * ring * 3)
   // x: along, world units, y: 0 at the foot to 1 at the top edge, z: 1 on the narrow edges
   const surface = new Float32Array((SAMPLES + 1) * ring * 3)
+  // Out of the wide face the balls roll on, the same all round the profile.
+  const face = new Float32Array((SAMPLES + 1) * ring * 3)
   const index = new Uint32Array(SAMPLES * ring * 6)
   const frame = createFrame()
   const point = new THREE.Vector3()
@@ -258,18 +341,21 @@ export function createRibbon(path: EdgePath) {
         .addScaledVector(frame.up, q.y)
         .addScaledVector(frame.normal, q.x)
         .toArray(position, v * 3)
+      frame.normal.toArray(face, v * 3)
       surface[v * 3] = distance
       surface[v * 3 + 1] = 1 + q.y / WIDTH
       surface[v * 3 + 2] = q.edge
       v++
     }
   }
+  // Far end first: the glass blends over what is already drawn, and both the opening
+  // view and the ride look along the ribbon from its start.
   let n = 0
-  for (let i = 0; i < SAMPLES; i++) {
+  for (let i = SAMPLES - 1; i >= 0; i--) {
     for (let j = 0; j < ring; j++) {
       const a = i * ring + j
       const b = i * ring + ((j + 1) % ring)
-      index.set([a, b, a + ring, b, b + ring, a + ring], n)
+      index.set([a, a + ring, b, b, a + ring, b + ring], n)
       n += 6
     }
   }
@@ -277,6 +363,7 @@ export function createRibbon(path: EdgePath) {
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3))
   geometry.setAttribute('aSurface', new THREE.BufferAttribute(surface, 3))
+  geometry.setAttribute('aFace', new THREE.BufferAttribute(face, 3))
   geometry.setIndex(new THREE.BufferAttribute(index, 1))
   geometry.computeVertexNormals()
   return geometry

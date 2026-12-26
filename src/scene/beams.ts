@@ -13,8 +13,6 @@ const SPEED = 26
 interface Beam {
   /** How far below the top edge it runs. */
   depth: number
-  /** Distance from the middle of the sheet; the sign picks the face. */
-  out: number
   length: number
   halfWidth: number
   /** Leading end, measured along the ribbon from the ball. */
@@ -46,8 +44,7 @@ export function createBeams(path: EdgePath) {
   geometry.setIndex(index)
 
   const renew = (beam: Beam) => {
-    beam.depth = between(0.5, 4.5)
-    beam.out = (THICKNESS / 2 + 0.04) * (Math.random() < 0.5 ? -1 : 1)
+    beam.depth = between(0.5, 9)
     beam.length = between(9, 18)
     beam.halfWidth = between(0.16, 0.3)
   }
@@ -86,7 +83,7 @@ export function createBeams(path: EdgePath) {
         point
           .copy(frame.position)
           .addScaledVector(frame.up, -beam.depth)
-          .addScaledVector(frame.normal, beam.out)
+          .addScaledVector(frame.normal, THICKNESS / 2 + 0.04)
         driftPoint(point, time)
         const across = frame.up
         const v = (b * (STEPS + 1) + i) * 2

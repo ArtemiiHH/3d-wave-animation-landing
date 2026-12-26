@@ -7,7 +7,7 @@ import { createBeams } from './beams'
 import { driftPoint } from './drift'
 import { createCrystal, createStudio } from './crystal'
 import { PASSING_COUNT, createPassingBalls } from './passingBalls'
-import { createDust, createFrame, createPath, createRibbon } from './ribbon'
+import { THICKNESS, WIDTH, createDust, createFrame, createPath, createRibbon, createRollLine } from './ribbon'
 import {
   backdropFragment,
   backdropVertex,
@@ -18,6 +18,7 @@ import {
   ribbonFragment,
   ribbonVertex,
 } from './shaders'
+import { RIPPLE_COUNT, createRipples } from './ripples'
 import { useHold } from './useHold'
 
 /** Slot 0 is the ball you ride with, the rest pass by on their own. */
@@ -32,17 +33,31 @@ const IDLE_HALF_WIDTH = 6.4
 const IDLE_TARGET = new THREE.Vector3(0, 0, 0)
 const IDLE_TARGET_NARROW = new THREE.Vector3(5.4, 0, 0)
 
+/** Where the ridden ball waits: just out of sight behind the first fold, so that it
+ * comes rolling out right after the press. */
+const RIDE_FROM = 11
 /** How far the ride goes on after the folds. The ribbon carries on into the fog. */
-const RIDE_BEYOND = 135
+const RIDE_BEYOND = 165
 const RIDE_RADIUS = 0.54
 
 /** Part of the ride during which the camera leaves the opening view for the ball. */
 const SWING_FROM = 0.01
-const SWING_TO = 0.15
+const SWING_TO = 0.13
 /** How sharply the ride reaches full speed; higher is more sudden. */
 const LAUNCH = 5
-const CHASE_DISTANCE = 9
-const CHASE_HEIGHT = 4.4
+/** Through the folds the camera keeps one steady heading, high above them, and never
+ * turns with them. This is its offset from the calm line through their middle, picked
+ * so that the folds hide the ball as little as possible. */
+const FOLD_VIEW = new THREE.Vector3().setFromSphericalCoords(
+  10,
+  THREE.MathUtils.degToRad(15),
+  THREE.MathUtils.degToRad(45),
+)
+/** After the folds the camera settles over the wide face, right behind the ball. */
+const ROAD_DISTANCE = 6
+const ROAD_HEIGHT = 2.9
+/** The ridden ball rolls along the middle of the ribbon, all the way. */
+const RIDE_DEPTH = WIDTH / 2
 
 const { damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
 
@@ -72,8 +87,13 @@ function Scene() {
     angle: { value: Number(query.get('angle') ?? 0), min: -80, max: 80, step: 1 },
     height: { value: Number(query.get('height') ?? 38), min: -40, max: 60, step: 1 },
   })
+  const { ripple } = useControls('Hover', {
+    ripple: { value: 0.1, min: 0, max: 0.6, step: 0.01 },
+  })
   const ride = useControls('Ride', {
-    seconds: { value: 7, min: 2, max: 30, step: 0.5 },
+    /** Units per second: through the folds, and once the ribbon runs straight. */
+    curveSpeed: { value: 14, min: 2, max: 30, step: 0.5 },
+    fullSpeed: { value: 36, min: 10, max: 80, step: 1 },
     beams: { value: 1, min: 0, max: 2, step: 0.05 },
     rewind: { value: 2.8, min: 0.5, max: 6, step: 0.1 },
     // Scrubs the ride by hand. At 0, holding the mouse is in control.
@@ -89,7 +109,20 @@ function Scene() {
   const ribbonGeometry = useMemo(() => createRibbon(path), [path])
   const dustGeometry = useMemo(() => createDust(path, DUST_COUNT), [path])
   const beams = useMemo(() => createBeams(path), [path])
-  const passing = useMemo(() => createPassingBalls(path.enter, path.leave), [path])
+  const passing = useMemo(() => createPassingBalls(path), [path])
+  const line = useMemo(
+    () =>
+      createRollLine(
+        path,
+        path.enter + RIDE_FROM,
+        path.leave + RIDE_BEYOND,
+        RIDE_DEPTH,
+        THICKNESS / 2 + RIDE_RADIUS,
+      ),
+    [path],
+  )
+  const ripples = useMemo(() => createRipples(path), [path])
+  useEffect(() => ripples.dispose, [ripples])
   useEffect(() => () => ribbonGeometry.dispose(), [ribbonGeometry])
   useEffect(() => () => dustGeometry.dispose(), [dustGeometry])
   useEffect(() => () => beams.geometry.dispose(), [beams])
@@ -116,6 +149,7 @@ function Scene() {
       uBallGrain: { value: 0 },
       uShine: { value: 0 },
       uResolution: { value: new THREE.Vector2() },
+      uRipples: { value: [] as THREE.Vector4[] },
       uLeave: { value: 0 },
       uBeamPower: { value: 0 },
     }),
@@ -125,8 +159,7 @@ function Scene() {
     const ribbon = new THREE.ShaderMaterial({
       vertexShader: ribbonVertex,
       fragmentShader: ribbonFragment,
-      defines: { BALL_COUNT },
-      side: THREE.DoubleSide,
+      defines: { BALL_COUNT, RIPPLE_COUNT, SHEET_WIDTH: WIDTH.toFixed(2) },
     })
     const dust = new THREE.ShaderMaterial({
       vertexShader: dustVertex,
@@ -190,11 +223,35 @@ function Scene() {
   const narrow = 1 - smoothstep(aspect, 0.7, 1.5)
 
   const { enter, leave } = path
+  uniforms.uRipples.value = ripples.values
   uniforms.uLeave.value = leave
 
   const held = useHold()
+  // Only a real pointer over the page counts: no hover on touch screens.
+  const hover = useRef<THREE.Vector2 | null>(null)
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') return
+      // Measured here, so that it also works through content laid over the canvas.
+      const box = gl.domElement.getBoundingClientRect()
+      hover.current ??= new THREE.Vector2()
+      hover.current.set(
+        ((e.clientX - box.left) / box.width) * 2 - 1,
+        1 - ((e.clientY - box.top) / box.height) * 2,
+      )
+    }
+    const out = () => {
+      hover.current = null
+    }
+    window.addEventListener('pointermove', move)
+    document.documentElement.addEventListener('pointerleave', out)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      document.documentElement.removeEventListener('pointerleave', out)
+    }
+  }, [gl])
   const ballMeshes = useRef<(THREE.Mesh | null)[]>([])
-  const state = useRef({ progress: 0, speed: 0, distance: enter, mouse: new THREE.Vector2() })
+  const state = useRef({ progress: 0, speed: 0, distance: enter + RIDE_FROM, mouse: new THREE.Vector2() })
   const scratch = useMemo(
     () => ({
       frame: createFrame(),
@@ -202,29 +259,54 @@ function Scene() {
       idlePosition: new THREE.Vector3(),
       idleTarget: new THREE.Vector3(),
       chasePosition: new THREE.Vector3(),
-      ahead: new THREE.Vector3(),
+      calm: new THREE.Vector3(),
+      behind: createFrame(),
+      roadPosition: new THREE.Vector3(),
+      roadTarget: new THREE.Vector3(),
+      lean: new THREE.Vector3(),
       target: new THREE.Vector3(),
       matrix: new THREE.Matrix4(),
       turn: new THREE.Quaternion(),
+      spin: new THREE.Quaternion(),
       up: new THREE.Vector3(0, 1, 0),
     }),
     [],
   )
 
-  /** Seats a ball on the edge, turned by the distance it has rolled. */
-  const placeBall = (slot: number, distance: number, radius: number, time: number) => {
+  /** 0 in the folds, 1 once the wide face has become the road. */
+  const roadBlend = (distance: number) => smootherstep(distance, leave - 8, leave + 38)
+
+  /** Seats a ball on the wide face, turned by the distance it has rolled. */
+  const placeBall = (
+    slot: number,
+    distance: number,
+    depth: number,
+    side: number,
+    radius: number,
+    time: number,
+  ) => {
     const { frame, ball } = scratch
     const mesh = ballMeshes.current[slot]
     const uniform = uniforms.uBalls.value[slot]
     path.sample(distance, frame)
-    ball.copy(frame.position).addScaledVector(frame.up, radius)
+    ball
+      .copy(frame.position)
+      .addScaledVector(frame.up, -depth)
+      .addScaledVector(frame.normal, side * (THICKNESS / 2 + radius) + ripples.height(distance, WIDTH - depth))
     driftPoint(ball, time)
     uniform.set(ball.x, ball.y, ball.z, radius)
     if (mesh) mesh.visible = radius > 0
     if (mesh && radius > 0) {
-      mesh.position.copy(ball)
       mesh.scale.setScalar(radius)
-      mesh.quaternion.setFromAxisAngle(frame.normal, distance / radius)
+      // Turned step by step: the axis tilts along the way, and a turn worked out from the
+      // whole distance would jump with it.
+      const rolled = ball.distanceTo(mesh.position)
+      if (rolled < 3) {
+        const way = Math.sign(distance - (mesh.userData.distance ?? distance))
+        mesh.quaternion.premultiply(scratch.spin.setFromAxisAngle(frame.up, (-side * way * rolled) / radius))
+      }
+      mesh.userData.distance = distance
+      mesh.position.copy(ball)
     }
   }
 
@@ -238,13 +320,16 @@ function Scene() {
     }
     const time = uniforms.uTime.value
 
-    // Hold: build up speed. Release: snap back fast, then settle.
+    // Hold: roll gently through the folds, then race off once the ribbon runs straight.
+    const open = smootherstep(s.distance, leave + 6, leave + 50)
+    const cruise = lerp(ride.curveSpeed, ride.fullSpeed, open) / line.length
+    // Release: snap back fast, then settle.
     if (ride.flight > 0) {
       s.progress = ride.flight
       s.speed = 0
     } else if (held.current) {
       const brake = smoothstep(1 - s.progress, 0, 0.12)
-      s.speed = damp(Math.max(s.speed, 0), brake / ride.seconds, LAUNCH, delta)
+      s.speed = damp(Math.max(s.speed, 0), brake * cruise, LAUNCH, delta)
       s.progress = Math.min(1, s.progress + s.speed * delta)
     } else {
       const before = s.progress
@@ -255,16 +340,24 @@ function Scene() {
     const chase = smootherstep(s.progress, SWING_FROM, SWING_TO)
     uniforms.uRide.value = chase
 
+    // The ribbon ripples under the pointer, but only while nothing else is going on.
+    const still = !held.current && s.progress < 0.004 && ride.flight === 0 && !reducedMotion
+    ripples.update(delta, still ? hover.current : null, camera, ripple)
+
     // Balls that pass by on their own. They make way for the one you ride with.
     const alone = 1 - smoothstep(s.progress, 0, 0.03)
     if (!reducedMotion && alone > 0) passing.update(delta)
-    passing.balls.forEach((b, i) =>
-      placeBall(i + 1, b.distance, b.active && !reducedMotion ? b.radius * alone : 0, time),
-    )
+    passing.balls.forEach((b, i) => {
+      const radius = b.active && !reducedMotion ? b.radius * alone : 0
+      placeBall(i + 1, b.distance, b.depth, b.side, radius, time)
+    })
 
-    // The ridden ball waits out of sight below. Placed last: the camera uses its frame.
-    const distance = lerp(enter, leave + RIDE_BEYOND, s.progress)
-    placeBall(0, distance, RIDE_RADIUS, time)
+    // The ridden ball waits out of sight. Placed last: the camera uses its frame.
+    // It keeps a steady speed over the surface; the camera follows a softened version.
+    const travel = s.progress * line.length
+    const distance = line.distanceAt(travel)
+    const cameraDistance = line.evenDistanceAt(travel)
+    placeBall(0, distance, RIDE_DEPTH, 1, RIDE_RADIUS, time)
     const { ball } = q
 
     // Opening view, with a little parallax.
@@ -276,30 +369,45 @@ function Scene() {
       .multiplyScalar(idleDistance)
       .add(q.idleTarget)
 
-    // Chase view: gliding above the middle of the folds while the ball swings
-    // from side to side on the edge below.
-    path.calm(distance - CHASE_DISTANCE, q.chasePosition)
-    q.chasePosition.y += CHASE_HEIGHT
-    path.calm(distance + CHASE_DISTANCE, q.ahead)
-    // Looking ahead calms the turns; narrow screens must stay closer to the ball.
-    q.target.copy(ball).lerp(q.ahead, lerp(0.5, 0.1, narrow))
+    // Through the folds: gliding along above them, looking between the ball and the
+    // calm line. Narrow screens stay closer to the ball.
+    path.calm(cameraDistance, q.calm)
+    q.chasePosition.copy(q.calm).add(FOLD_VIEW)
+    q.calm.y -= RIDE_DEPTH
+    q.target.copy(ball).lerp(q.calm, lerp(0.7, 0.2, narrow))
+
+    // After the folds: down on the wide face, which becomes the ground.
+    const road = roadBlend(cameraDistance)
+    if (road > 0) {
+      const behind = path.sample(distance - ROAD_DISTANCE, q.behind)
+      q.roadPosition
+        .copy(behind.position)
+        .addScaledVector(behind.up, -RIDE_DEPTH)
+        .addScaledVector(behind.normal, ROAD_HEIGHT)
+      q.roadTarget.copy(ball).addScaledVector(q.frame.normal, 0.5).addScaledVector(q.frame.tangent, 1.5)
+      q.chasePosition.lerp(q.roadPosition, road)
+      q.target.lerp(q.roadTarget, road)
+      q.lean.lerpVectors(q.up, behind.normal, road).normalize()
+    } else {
+      q.lean.copy(q.up)
+    }
 
     camera.position.lerpVectors(q.idlePosition, q.chasePosition, chase)
     // At this speed the crests would jerk the view, so the turning is eased a little.
     // The eye finds the ball before the camera gets there, so the swing never looks away.
     q.target.lerpVectors(q.idleTarget, q.target, smoothstep(chase, 0, 0.5))
-    q.turn.setFromRotationMatrix(q.matrix.lookAt(camera.position, q.target, q.up))
+    q.turn.setFromRotationMatrix(q.matrix.lookAt(camera.position, q.target, q.lean))
     camera.quaternion.slerp(q.turn, ride.flight > 0 ? 1 : 1 - Math.exp(-delta * 14))
 
     // Beams run at the camera along the ribbon, and away from it on the rewind.
-    const pace = ride.flight > 0 ? 1 : THREE.MathUtils.clamp(s.speed * ride.seconds, -2, 1)
+    const pace = ride.flight > 0 ? 1 : THREE.MathUtils.clamp((s.speed * line.length) / ride.fullSpeed, -2, 1)
     uniforms.uBeamPower.value = reducedMotion ? 0 : chase * Math.min(Math.abs(pace), 1) * ride.beams
     beams.update(distance, distance - s.distance, pace, delta, time)
     s.distance = distance
 
     // Widen the lens with speed.
     if (camera instanceof THREE.PerspectiveCamera) {
-      const rush = reducedMotion ? 0 : Math.min(Math.abs(s.speed) * ride.seconds, 1.6)
+      const rush = reducedMotion ? 0 : Math.min(Math.abs(s.speed * line.length) / ride.fullSpeed, 1.6)
       camera.fov = damp(camera.fov, FOV + chase * (16 + rush * 20), 5, delta)
       camera.updateProjectionMatrix()
     }
