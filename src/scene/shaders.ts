@@ -28,7 +28,7 @@ export const grain = /* glsl */ `
   }
 `
 
-/** Slow swell shared by ribbon, dust and ball so they move together. Mirrored by driftPoint(). */
+/** Slow swell shared by ribbon, dust and ball so they move together. Mirrored by driftPoint() in drift.ts. */
 const drift = /* glsl */ `
   uniform float uTime;
   vec3 drift(vec3 p) {
@@ -36,10 +36,22 @@ const drift = /* glsl */ `
   }
 `
 
+/** The two soft glows of the background, also used to fade the ribbons into it. */
+const backdropGlow = /* glsl */ `
+  uniform float uRide;
+  uniform float uAspect;
+  float backdropGlow(vec2 uv) {
+    vec2 p = (uv - vec2(0.64, 0.6)) * vec2(uAspect, 1.0);
+    float glow = exp(-dot(p, p) * 2.4) * 0.6;
+    vec2 q = (uv - vec2(0.05, 0.0)) * vec2(uAspect, 1.0);
+    glow += exp(-dot(q, q) * 3.5) * 0.2;
+    glow *= 1.0 - 0.55 * uRide;
+    return glow;
+  }
+`
+
 export const ribbonVertex = /* glsl */ `
   attribute vec3 aSurface;
-  attribute vec3 aTop;
-  varying vec3 vTop;
   varying vec3 vSurface;
   varying vec3 vNormalW;
   varying vec3 vWorld;
@@ -47,7 +59,6 @@ export const ribbonVertex = /* glsl */ `
   ${drift}
   void main() {
     vSurface = aSurface;
-    vTop = aTop;
     vRest = position;
     vNormalW = normal;
     vWorld = drift(position);
@@ -63,15 +74,17 @@ export const ribbonFragment = /* glsl */ `
   uniform vec3 uGlow;
   uniform float uGrain;
   uniform float uContrast;
-  uniform float uRide;
+  uniform vec2 uResolution;
   uniform float uFogShift;
+  uniform float uShine;
+  uniform float uLeave; // where the ribbon leaves the opening view
   uniform vec4 uBalls[BALL_COUNT]; // xyz: position, w: radius, 0 when unused
   varying vec3 vSurface;
-  varying vec3 vTop; // direction the top face points here
   varying vec3 vNormalW;
   varying vec3 vWorld;
   varying vec3 vRest;
   ${grain}
+  ${backdropGlow}
 
   vec3 ramp(float x) {
     vec3 c = mix(uShadow, uDeep, smoothstep(0.0, 0.28, x));
@@ -89,45 +102,45 @@ export const ribbonFragment = /* glsl */ `
 
     float along = vSurface.x;
     float across = vSurface.y;
-    float wall = smoothstep(0.5, 0.95, vSurface.z);
-    // In the opening view only the arch exists; the rest of the track is for the ride.
-    if (along > mix(60.0, 400.0, uRide)) discard;
+    // The opening view shows the folds only; the rest of the ribbon is for the ride.
+    if (along > mix(uLeave + 5.0, 1000.0, uRide)) discard;
 
-    vec3 L = normalize(vec3(-0.25, 0.75, 0.6));
+    vec3 L = normalize(vec3(-0.65, 0.35, 0.68));
     float key = pow(dot(N, L) * 0.5 + 0.5, uContrast);
     float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
-    float idle = 0.03 + key * 0.6 + rim * 0.04;
+    float idle = 0.02 + key * 0.62 + rim * 0.3;
     // While riding, some light travels with the camera so no stretch goes black.
     float ride = 0.12 + key * 0.42 + max(dot(N, V), 0.0) * 0.25 + rim * 0.12;
     float light = mix(idle, ride, uRide);
 
-    // Each face climbs out of its neighbour's shadow on the left.
-    light *= mix(0.3, 1.0, smoothstep(-0.05, 0.5, across));
-    light += 0.03 * sin(along * 0.3);
-    // The right wall is the bright edge; it dims as it goes over the back.
-    light = mix(light, 0.14 + 0.55 * smoothstep(-0.9, 0.6, vTop.y + vTop.z), wall);
-    // Past the crest the bands sink into darkness.
-    light *= mix(1.0 - smoothstep(-0.2, -1.0, vTop.z), 1.0, uRide);
+    // The sheet glows along its top and sinks into darkness towards its foot.
+    light *= mix(0.16, 1.0, smoothstep(0.1, 0.95, across));
+    light += 0.05 * sin(along * 0.22) * across;
+    // The narrow edges are the bright lines that draw the shape.
+    float edge = smoothstep(0.35, 0.9, vSurface.z);
+    light = mix(light, 0.36 + 0.56 * smoothstep(-0.8, 0.9, N.y), edge);
 
-    // Balls darken the band where they touch and focus light beside them.
+    // Balls darken the ribbon where they touch and focus light beside them.
     for (int i = 0; i < BALL_COUNT; i++) {
       float r = uBalls[i].w;
       if (r <= 0.0) continue;
       float gap = length(vWorld - uBalls[i].xyz) / r - 1.0;
       if (gap > 4.0) continue;
-      light *= mix(0.35, 1.0, smoothstep(0.0, 0.9, gap));
+      light *= mix(0.35, 1.0, smoothstep(0.0, 0.7, gap));
+      light += uShine * 0.3 * exp(-gap * 1.3) * smoothstep(0.0, 0.5, gap);
       vec3 focus = vWorld - (uBalls[i].xyz - L * r * 1.3);
       light += 0.7 * exp(-dot(focus, focus) / (r * r * 0.4));
     }
 
     float g = surfaceGrain(vRest) - 0.5;
     // Strongest in the mid-tones, where it breaks the gradient into stipple.
-    light += g * uGrain * (0.25 + 0.75 * smoothstep(0.02, 0.4, light)) * (1.0 - 0.5 * wall);
+    light += g * uGrain * (0.25 + 0.75 * smoothstep(0.02, 0.4, light)) * (1.0 - 0.5 * edge);
 
     vec3 color = ramp(clamp(light, 0.0, 1.2));
-    float fogStart = mix(17.0 + uFogShift, 9.0, uRide);
-    float fogEnd = mix(38.0 + uFogShift, 34.0, uRide);
-    color = mix(color, uShadow, smoothstep(fogStart, fogEnd, dist));
+    float fogStart = mix(24.0 + uFogShift, 14.0, uRide);
+    float fogEnd = mix(60.0 + uFogShift, 58.0, uRide);
+    vec3 behind = mix(uShadow, uDeep, backdropGlow(gl_FragCoord.xy / uResolution));
+    color = mix(color, behind, smoothstep(fogStart, fogEnd, dist));
 
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
@@ -177,22 +190,50 @@ export const backdropFragment = /* glsl */ `
   uniform vec3 uDeep;
   uniform float uTime;
   uniform float uGrain;
-  uniform float uRide;
-  uniform float uAspect;
   varying vec2 vUv;
   ${grain}
+  ${backdropGlow}
   void main() {
-    vec2 p = (vUv - vec2(0.64, 0.6)) * vec2(uAspect, 1.0);
-    float glow = exp(-dot(p, p) * 2.4) * 0.6;
-    vec2 q = (vUv - vec2(0.05, 0.0)) * vec2(uAspect, 1.0);
-    glow += exp(-dot(q, q) * 3.5) * 0.2;
-    glow *= 1.0 - 0.55 * uRide;
+    float glow = backdropGlow(vUv);
 
     vec2 cell = floor(gl_FragCoord.xy / (uGrainSize * uPixelRatio));
     float g = hash21(cell + floor(uTime * 12.0) * 17.0);
     // Multiplying keeps black areas quiet and makes the glow itself granular.
     glow *= mix(1.0, g * 2.0, clamp(uGrain, 0.0, 1.0));
     gl_FragColor = vec4(mix(uShadow, uDeep, glow), 1.0);
+    #include <colorspace_fragment>
+  }
+`
+
+/** Positions come ready-made from beams.ts, already bent along the ribbon. */
+export const beamVertex = /* glsl */ `
+  attribute vec2 aStrip;
+  varying vec2 vStrip;
+  varying float vDepth;
+  void main() {
+    vStrip = aStrip;
+    vec4 mv = viewMatrix * vec4(position, 1.0);
+    vDepth = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`
+
+export const beamFragment = /* glsl */ `
+  uniform vec3 uGlow;
+  uniform float uBeamPower;
+  varying vec2 vStrip;
+  varying float vDepth;
+  void main() {
+    // Antialiased edges can land just outside the strip, hence the clamps.
+    float x = clamp(1.0 - abs(vStrip.x), 0.0, 1.0);
+    float y = clamp(vStrip.y, 0.0, 1.0);
+    float core = smoothstep(0.72, 1.0, x);
+    float halo = x * x * 0.3;
+    // Bright leading end, long fading tail.
+    float along = smoothstep(0.0, 0.06, y) * pow(1.0 - y, 1.4);
+    float haze = 1.0 - smoothstep(28.0, 54.0, vDepth);
+    vec3 color = mix(uGlow, vec3(0.9, 1.0, 0.96) * 1.8, core);
+    gl_FragColor = vec4(color, (core + halo) * along * haze * uBeamPower);
     #include <colorspace_fragment>
   }
 `

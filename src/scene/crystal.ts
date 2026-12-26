@@ -45,16 +45,18 @@ export function createCrystal(uniforms: Record<string, THREE.IUniform>) {
     specularIntensity: 1,
     clearcoat: 1,
     clearcoatRoughness: 0,
+    envMapIntensity: 1.7,
   })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBallGrain = uniforms.uBallGrain
+    shader.uniforms.uShine = uniforms.uShine
     shader.uniforms.uGrainSize = uniforms.uGrainSize
     shader.uniforms.uPixelRatio = uniforms.uPixelRatio
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRest;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = position;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nuniform float uBallGrain;\n${grain}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vRest;\nuniform float uBallGrain;\nuniform float uShine;\n${grain}`)
       .replace(
         '#include <opaque_fragment>',
         /* glsl */ `
@@ -63,6 +65,8 @@ export function createCrystal(uniforms: Record<string, THREE.IUniform>) {
         float g = surfaceGrain(vRest);
         outgoingLight += vec3(0.50, 0.95, 0.76) * shell * 0.55;
         outgoingLight = outgoingLight * 1.5 + vec3(0.10, 0.30, 0.21) * pow(facing, 2.0) * 0.22;
+        // Glow from within, strongest at the rim: bright enough for the bloom to pick up.
+        outgoingLight += vec3(0.42, 1.0, 0.74) * (shell * 1.5 + 0.09 * facing) * uShine;
         outgoingLight *= 1.0 + (g - 0.5) * uBallGrain * 1.6;
         outgoingLight += vec3(0.75, 1.0, 0.9) * smoothstep(0.965, 1.0, g) * uBallGrain * 0.8;
         #include <opaque_fragment>`,

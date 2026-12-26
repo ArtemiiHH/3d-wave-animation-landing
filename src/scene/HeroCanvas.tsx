@@ -3,19 +3,16 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Leva, useControls } from 'leva'
 import * as THREE from 'three'
+import { createBeams } from './beams'
+import { driftPoint } from './drift'
 import { createCrystal, createStudio } from './crystal'
 import { PASSING_COUNT, createPassingBalls } from './passingBalls'
-import {
-  RIDE_BAND,
-  THICKNESS,
-  createBandGeometry,
-  createDust,
-  createFrame,
-  createPaths,
-} from './ribbons'
+import { createDust, createFrame, createPath, createRibbon } from './ribbon'
 import {
   backdropFragment,
   backdropVertex,
+  beamFragment,
+  beamVertex,
   dustFragment,
   dustVertex,
   ribbonFragment,
@@ -30,25 +27,22 @@ const FOV = 38
 /** Distance the fog is tuned for; pulling further back shifts the fog with it. */
 const FOG_DISTANCE = 15
 /** Half-width of the scene that must stay visible on narrow screens. */
-const IDLE_HALF_WIDTH = 4.2
-/** What the opening view looks at. Left of the arches, to leave room for a headline. */
-const IDLE_TARGET = new THREE.Vector3(-3.4, -1.9, 2.6)
-const IDLE_TARGET_NARROW = new THREE.Vector3(-1.4, -1.6, 1)
+const IDLE_HALF_WIDTH = 6.4
+/** What the opening view looks at. Left of the folds, to leave room for a headline. */
+const IDLE_TARGET = new THREE.Vector3(0, 0, 0)
+const IDLE_TARGET_NARROW = new THREE.Vector3(5.4, 0, 0)
 
-// Distances along a band, in world units.
-const PASS_START = 21
-const PASS_END = 54
-/** Just below the bottom of the screen in the opening view. */
-const RIDE_START = 26
-/** The band carries on past this point and disappears into the fog. */
-const RIDE_END = 160
+/** How far the ride goes on after the folds. The ribbon carries on into the fog. */
+const RIDE_BEYOND = 135
 const RIDE_RADIUS = 0.54
 
 /** Part of the ride during which the camera leaves the opening view for the ball. */
 const SWING_FROM = 0.01
-const SWING_TO = 0.11
-const CHASE_DISTANCE = 4.4
-const CHASE_HEIGHT = 1.9
+const SWING_TO = 0.15
+/** How sharply the ride reaches full speed; higher is more sudden. */
+const LAUNCH = 5
+const CHASE_DISTANCE = 9
+const CHASE_HEIGHT = 4.4
 
 const { damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
 
@@ -57,14 +51,6 @@ const { damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
 const query = new URLSearchParams(import.meta.env.DEV ? window.location.search : '')
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Same motion as drift() in shaders.ts, so balls stay seated on their band. */
-function driftPoint(p: THREE.Vector3, time: number) {
-  const { x, y, z } = p
-  p.x += Math.sin(z * 0.38 + time * 0.31) * 0.13
-  p.y += Math.sin(x * 0.38 + time * 0.37) * 0.13
-  p.z += Math.sin(y * 0.38 + time * 0.27) * 0.13
-}
 
 function Scene() {
   const colors = useControls('Colours', {
@@ -82,27 +68,31 @@ function Scene() {
     dust: { value: 0.4, min: 0, max: 1, step: 0.01 },
   })
   const view = useControls('Opening view', {
-    distance: { value: 13.5, min: 8, max: 34, step: 0.5 },
-    angle: { value: Number(query.get('angle') ?? 47), min: -80, max: 80, step: 1 },
-    height: { value: Number(query.get('height') ?? 7), min: -40, max: 60, step: 1 },
+    distance: { value: 24, min: 8, max: 34, step: 0.5 },
+    angle: { value: Number(query.get('angle') ?? 0), min: -80, max: 80, step: 1 },
+    height: { value: Number(query.get('height') ?? 38), min: -40, max: 60, step: 1 },
   })
   const ride = useControls('Ride', {
-    seconds: { value: 12, min: 4, max: 30, step: 0.5 },
-    rewind: { value: 2.2, min: 0.5, max: 6, step: 0.1 },
+    seconds: { value: 7, min: 2, max: 30, step: 0.5 },
+    beams: { value: 1, min: 0, max: 2, step: 0.05 },
+    rewind: { value: 2.8, min: 0.5, max: 6, step: 0.1 },
     // Scrubs the ride by hand. At 0, holding the mouse is in control.
     flight: { value: Number(query.get('flight')) || 0, min: 0, max: 1, step: 0.001 },
   })
-  const { ballGrain } = useControls('Balls', {
+  const { ballGrain, shine } = useControls('Balls', {
+    shine: { value: 1, min: 0, max: 3, step: 0.05 },
     ballGrain: { value: 0.2, min: 0, max: 1.5, step: 0.01 },
   })
 
   const { gl, size, viewport } = useThree()
-  const paths = useMemo(createPaths, [])
-  const bandGeometries = useMemo(() => paths.map(createBandGeometry), [paths])
-  const dustGeometry = useMemo(() => createDust(paths, DUST_COUNT), [paths])
-  const passing = useMemo(() => createPassingBalls(PASS_START, PASS_END), [])
-  useEffect(() => () => bandGeometries.forEach((g) => g.dispose()), [bandGeometries])
+  const path = useMemo(createPath, [])
+  const ribbonGeometry = useMemo(() => createRibbon(path), [path])
+  const dustGeometry = useMemo(() => createDust(path, DUST_COUNT), [path])
+  const beams = useMemo(() => createBeams(path), [path])
+  const passing = useMemo(() => createPassingBalls(path.enter, path.leave), [path])
+  useEffect(() => () => ribbonGeometry.dispose(), [ribbonGeometry])
   useEffect(() => () => dustGeometry.dispose(), [dustGeometry])
+  useEffect(() => () => beams.geometry.dispose(), [beams])
 
   // One set of uniform objects, shared by reference between all materials.
   const uniforms = useMemo(
@@ -124,6 +114,10 @@ function Scene() {
       uDustScale: { value: 1 },
       uBalls: { value: Array.from({ length: BALL_COUNT }, () => new THREE.Vector4()) },
       uBallGrain: { value: 0 },
+      uShine: { value: 0 },
+      uResolution: { value: new THREE.Vector2() },
+      uLeave: { value: 0 },
+      uBeamPower: { value: 0 },
     }),
     [],
   )
@@ -147,10 +141,19 @@ function Scene() {
       depthTest: false,
       depthWrite: false,
     })
+    const beams = new THREE.ShaderMaterial({
+      vertexShader: beamVertex,
+      fragmentShader: beamFragment,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    })
     ribbon.uniforms = uniforms
+    beams.uniforms = uniforms
     dust.uniforms = { ...uniforms, uColor: uniforms.uGlow }
     backdrop.uniforms = { ...uniforms, uGrain: { value: 0 } }
-    return { ribbon, dust, backdrop, crystal: createCrystal(uniforms) }
+    return { ribbon, dust, beams, backdrop, crystal: createCrystal(uniforms) }
   }, [uniforms])
   useEffect(() => () => Object.values(materials).forEach((m) => m.dispose()), [materials])
 
@@ -177,54 +180,51 @@ function Scene() {
   uniforms.uOpacity.value = noise.dust
   uniforms.uPixelRatio.value = viewport.dpr
   uniforms.uAspect.value = aspect
+  uniforms.uResolution.value.set(size.width, size.height).multiplyScalar(viewport.dpr)
   uniforms.uDustScale.value = THREE.MathUtils.clamp(size.height / 800, 0.4, 1.5)
   uniforms.uFogShift.value = idleDistance - FOG_DISTANCE
   uniforms.uBallGrain.value = ballGrain
+  uniforms.uShine.value = shine
   materials.backdrop.uniforms.uGrain.value = noise.backgroundGrain
 
   const narrow = 1 - smoothstep(aspect, 0.7, 1.5)
 
+  const { enter, leave } = path
+  uniforms.uLeave.value = leave
+
   const held = useHold()
   const ballMeshes = useRef<(THREE.Mesh | null)[]>([])
-  const state = useRef({ progress: 0, speed: 0, mouse: new THREE.Vector2() })
+  const state = useRef({ progress: 0, speed: 0, distance: enter, mouse: new THREE.Vector2() })
   const scratch = useMemo(
     () => ({
       frame: createFrame(),
-      behind: createFrame(),
       ball: new THREE.Vector3(),
       idlePosition: new THREE.Vector3(),
       idleTarget: new THREE.Vector3(),
       chasePosition: new THREE.Vector3(),
-      trailing: new THREE.Vector3(),
-      lean: new THREE.Vector3(),
+      ahead: new THREE.Vector3(),
       target: new THREE.Vector3(),
       matrix: new THREE.Matrix4(),
-      idleTurn: new THREE.Quaternion(),
-      chaseTurn: new THREE.Quaternion(),
+      turn: new THREE.Quaternion(),
       up: new THREE.Vector3(0, 1, 0),
     }),
     [],
   )
 
-  /** Seats a ball on its band, turned by the distance it has rolled. */
-  const placeBall = (slot: number, band: number, distance: number, radius: number, time: number) => {
+  /** Seats a ball on the edge, turned by the distance it has rolled. */
+  const placeBall = (slot: number, distance: number, radius: number, time: number) => {
     const { frame, ball } = scratch
     const mesh = ballMeshes.current[slot]
     const uniform = uniforms.uBalls.value[slot]
-    if (radius === 0) {
-      uniform.w = 0
-      if (mesh) mesh.visible = false
-      return
-    }
-    paths[band].sample(distance, frame)
-    ball.copy(frame.position).addScaledVector(frame.normal, THICKNESS / 2 + radius)
+    path.sample(distance, frame)
+    ball.copy(frame.position).addScaledVector(frame.up, radius)
     driftPoint(ball, time)
     uniform.set(ball.x, ball.y, ball.z, radius)
-    if (mesh) {
-      mesh.visible = true
+    if (mesh) mesh.visible = radius > 0
+    if (mesh && radius > 0) {
       mesh.position.copy(ball)
       mesh.scale.setScalar(radius)
-      mesh.quaternion.setFromAxisAngle(frame.side, -distance / radius)
+      mesh.quaternion.setFromAxisAngle(frame.normal, distance / radius)
     }
   }
 
@@ -244,7 +244,7 @@ function Scene() {
       s.speed = 0
     } else if (held.current) {
       const brake = smoothstep(1 - s.progress, 0, 0.12)
-      s.speed = damp(Math.max(s.speed, 0), brake / ride.seconds, 1.8, delta)
+      s.speed = damp(Math.max(s.speed, 0), brake / ride.seconds, LAUNCH, delta)
       s.progress = Math.min(1, s.progress + s.speed * delta)
     } else {
       const before = s.progress
@@ -255,16 +255,17 @@ function Scene() {
     const chase = smootherstep(s.progress, SWING_FROM, SWING_TO)
     uniforms.uRide.value = chase
 
-    // Balls that pass by on their own. No new ones while riding.
-    if (!reducedMotion) passing.update(delta, s.progress > 0)
+    // Balls that pass by on their own. They make way for the one you ride with.
+    const alone = 1 - smoothstep(s.progress, 0, 0.03)
+    if (!reducedMotion && alone > 0) passing.update(delta)
     passing.balls.forEach((b, i) =>
-      placeBall(i + 1, b.band, b.distance, b.active && !reducedMotion ? b.radius : 0, time),
+      placeBall(i + 1, b.distance, b.active && !reducedMotion ? b.radius * alone : 0, time),
     )
 
     // The ridden ball waits out of sight below. Placed last: the camera uses its frame.
-    const distance = lerp(RIDE_START, RIDE_END, s.progress)
-    placeBall(0, RIDE_BAND, distance, RIDE_RADIUS, time)
-    const { frame, ball } = q
+    const distance = lerp(enter, leave + RIDE_BEYOND, s.progress)
+    placeBall(0, distance, RIDE_RADIUS, time)
+    const { ball } = q
 
     // Opening view, with a little parallax.
     const turn = THREE.MathUtils.degToRad(view.angle) + s.mouse.x * 0.04
@@ -274,30 +275,32 @@ function Scene() {
       .set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise))
       .multiplyScalar(idleDistance)
       .add(q.idleTarget)
-    q.idleTurn.setFromRotationMatrix(q.matrix.lookAt(q.idlePosition, q.idleTarget, q.up))
 
-    // Chase view: behind the ball, using the band's surface as the ground.
-    const behind = paths[RIDE_BAND].sample(distance - CHASE_DISTANCE, q.behind)
-    q.trailing
-      .copy(ball)
-      .addScaledVector(frame.tangent, -CHASE_DISTANCE)
-      .addScaledVector(frame.normal, CHASE_HEIGHT)
-    q.chasePosition
-      .copy(behind.position)
-      .addScaledVector(behind.normal, CHASE_HEIGHT + RIDE_RADIUS)
-    driftPoint(q.chasePosition, time)
-    q.chasePosition.lerp(q.trailing, 0.35)
-    q.target.copy(ball).addScaledVector(frame.normal, 0.7)
-    q.lean.copy(behind.normal).add(frame.normal).normalize()
-    q.chaseTurn.setFromRotationMatrix(q.matrix.lookAt(q.chasePosition, q.target, q.lean))
+    // Chase view: gliding above the middle of the folds while the ball swings
+    // from side to side on the edge below.
+    path.calm(distance - CHASE_DISTANCE, q.chasePosition)
+    q.chasePosition.y += CHASE_HEIGHT
+    path.calm(distance + CHASE_DISTANCE, q.ahead)
+    // Looking ahead calms the turns; narrow screens must stay closer to the ball.
+    q.target.copy(ball).lerp(q.ahead, lerp(0.5, 0.1, narrow))
 
     camera.position.lerpVectors(q.idlePosition, q.chasePosition, chase)
-    camera.quaternion.slerpQuaternions(q.idleTurn, q.chaseTurn, chase)
+    // At this speed the crests would jerk the view, so the turning is eased a little.
+    // The eye finds the ball before the camera gets there, so the swing never looks away.
+    q.target.lerpVectors(q.idleTarget, q.target, smoothstep(chase, 0, 0.5))
+    q.turn.setFromRotationMatrix(q.matrix.lookAt(camera.position, q.target, q.up))
+    camera.quaternion.slerp(q.turn, ride.flight > 0 ? 1 : 1 - Math.exp(-delta * 14))
+
+    // Beams run at the camera along the ribbon, and away from it on the rewind.
+    const pace = ride.flight > 0 ? 1 : THREE.MathUtils.clamp(s.speed * ride.seconds, -2, 1)
+    uniforms.uBeamPower.value = reducedMotion ? 0 : chase * Math.min(Math.abs(pace), 1) * ride.beams
+    beams.update(distance, distance - s.distance, pace, delta, time)
+    s.distance = distance
 
     // Widen the lens with speed.
     if (camera instanceof THREE.PerspectiveCamera) {
       const rush = reducedMotion ? 0 : Math.min(Math.abs(s.speed) * ride.seconds, 1.6)
-      camera.fov = damp(camera.fov, FOV + chase * (16 + rush * 14), 5, delta)
+      camera.fov = damp(camera.fov, FOV + chase * (16 + rush * 20), 5, delta)
       camera.updateProjectionMatrix()
     }
   })
@@ -307,9 +310,7 @@ function Scene() {
       <mesh material={materials.backdrop} frustumCulled={false} renderOrder={-1}>
         <planeGeometry args={[2, 2]} />
       </mesh>
-      {bandGeometries.map((geometry, i) => (
-        <mesh key={i} geometry={geometry} material={materials.ribbon} frustumCulled={false} />
-      ))}
+      <mesh geometry={ribbonGeometry} material={materials.ribbon} frustumCulled={false} />
       {Array.from({ length: BALL_COUNT }, (_, i) => (
         <mesh
           key={i}
@@ -318,9 +319,15 @@ function Scene() {
           }}
           material={materials.crystal}
         >
-          <sphereGeometry args={[1, 64, 48]} />
+          <sphereGeometry args={[1, 48, 32]} />
         </mesh>
       ))}
+      <mesh
+        geometry={beams.geometry}
+        material={materials.beams}
+        frustumCulled={false}
+        renderOrder={2}
+      />
       <points geometry={dustGeometry} material={materials.dust} frustumCulled={false} />
     </>
   )
@@ -343,7 +350,7 @@ export function HeroCanvas() {
       >
         <Scene />
         <EffectComposer multisampling={4}>
-          <Bloom mipmapBlur intensity={0.35} luminanceThreshold={0.35} luminanceSmoothing={0.3} />
+          <Bloom mipmapBlur intensity={0.8} luminanceThreshold={0.4} luminanceSmoothing={0.3} />
         </EffectComposer>
       </Canvas>
     </div>
