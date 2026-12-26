@@ -10,16 +10,15 @@ interface Band {
 }
 
 export const BANDS: Band[] = [
-  { lane: -8.6, width: 2, lift: -3.6 },
-  { lane: -6.5, width: 1.5, lift: -2.2 },
-  { lane: -4.4, width: 2.2, lift: -0.8 },
-  { lane: -2.95, width: 0.7, lift: -2 },
-  { lane: -1.8, width: 1.3, lift: 1 },
-  { lane: 0, width: 2, lift: -0.5 },
-  { lane: 1.75, width: 1.2, lift: 0.8 },
+  { lane: -13.1, width: 3, lift: -3.6 },
+  { lane: -10.3, width: 2.3, lift: -2.2 },
+  { lane: -7.4, width: 3.3, lift: -0.8 },
+  { lane: -4.55, width: 2.2, lift: 1 },
+  { lane: -1.75, width: 3.2, lift: -0.5 },
+  { lane: 1.15, width: 2.4, lift: 0.8 },
 ]
 /** The band the held ball rides on. Passing balls use the others. */
-export const RIDE_BAND = 5
+export const RIDE_BAND = 4
 
 interface Knot {
   at: [number, number, number]
@@ -53,7 +52,7 @@ const TRACK: Knot[] = [
   { at: [6, -7, -118], roll: 0, spread: 0.8 },
 ]
 
-export const THICKNESS = 0.5
+export const THICKNESS = 0.24
 const SAMPLES = 620
 const SMOOTHING_PASSES = 50
 const FACE_STEPS = 6

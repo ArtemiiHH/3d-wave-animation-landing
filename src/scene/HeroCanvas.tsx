@@ -25,7 +25,7 @@ import { useHold } from './useHold'
 
 /** Slot 0 is the ball you ride with, the rest pass by on their own. */
 const BALL_COUNT = PASSING_COUNT + 1
-const DUST_COUNT = 60000
+const DUST_COUNT = 30000
 const FOV = 38
 /** Distance the fog is tuned for; pulling further back shifts the fog with it. */
 const FOG_DISTANCE = 15
@@ -76,10 +76,10 @@ function Scene() {
     contrast: { value: 2.2, min: 0.5, max: 5, step: 0.05 },
   })
   const noise = useControls('Noise', {
-    ribbonGrain: { value: 0.5, min: 0, max: 1.5, step: 0.01 },
-    backgroundGrain: { value: 0.85, min: 0, max: 1, step: 0.01 },
+    ribbonGrain: { value: 0.12, min: 0, max: 1.5, step: 0.01 },
+    backgroundGrain: { value: 0.45, min: 0, max: 1, step: 0.01 },
     grainSize: { value: 0.8, min: 0.4, max: 4, step: 0.1 },
-    dust: { value: 0.7, min: 0, max: 1, step: 0.01 },
+    dust: { value: 0.4, min: 0, max: 1, step: 0.01 },
   })
   const view = useControls('Opening view', {
     distance: { value: 13.5, min: 8, max: 34, step: 0.5 },
@@ -93,7 +93,7 @@ function Scene() {
     flight: { value: Number(query.get('flight')) || 0, min: 0, max: 1, step: 0.001 },
   })
   const { ballGrain } = useControls('Balls', {
-    ballGrain: { value: 0.45, min: 0, max: 1.5, step: 0.01 },
+    ballGrain: { value: 0.2, min: 0, max: 1.5, step: 0.01 },
   })
 
   const { gl, size, viewport } = useThree()

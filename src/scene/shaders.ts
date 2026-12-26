@@ -102,7 +102,7 @@ export const ribbonFragment = /* glsl */ `
     float light = mix(idle, ride, uRide);
 
     // Each face climbs out of its neighbour's shadow on the left.
-    light *= mix(0.1, 1.0, smoothstep(-0.05, 0.75, across));
+    light *= mix(0.3, 1.0, smoothstep(-0.05, 0.5, across));
     light += 0.03 * sin(along * 0.3);
     // The right wall is the bright edge; it dims as it goes over the back.
     light = mix(light, 0.14 + 0.55 * smoothstep(-0.9, 0.6, vTop.y + vTop.z), wall);
