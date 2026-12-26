@@ -1,26 +1,26 @@
 import { useEffect, useRef } from 'react'
 
-const INTERACTIVE = 'a, button, input, textarea, select, label, [role="button"], [data-no-hold]'
+/** The part of the page where a press starts the ride. */
+const AREA = '[data-hold-area]'
+/** A button that starts it too, so that it also works from the keyboard. */
+const BUTTON = '[data-hold]'
+const CONTROLS = 'a, button, input, textarea, select, label, [role="button"], [data-no-hold]'
 
-/**
- * True while the pointer or the space bar is held down. Listens on the window so
- * it also works through page content laid over the canvas, but ignores controls.
- */
+/** True while the hero, or its hold button, is held down. Other controls are left alone. */
 export function useHold() {
   const held = useRef(false)
 
   useEffect(() => {
-    const isControl = (e: Event) => e.target instanceof Element && !!e.target.closest(INTERACTIVE)
+    const inside = (e: Event, selector: string) =>
+      e.target instanceof Element && !!e.target.closest(selector)
     const press = (e: PointerEvent) => {
-      if (e.isPrimary && e.button === 0 && !isControl(e)) held.current = true
+      if (!e.isPrimary || e.button !== 0) return
+      if (inside(e, BUTTON) || (inside(e, AREA) && !inside(e, CONTROLS))) held.current = true
     }
     const keyDown = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || isControl(e)) return
+      if ((e.code !== 'Space' && e.code !== 'Enter') || !inside(e, BUTTON)) return
       e.preventDefault()
       held.current = true
-    }
-    const keyUp = (e: KeyboardEvent) => {
-      if (e.code === 'Space') held.current = false
     }
     const release = () => {
       held.current = false
@@ -34,7 +34,7 @@ export function useHold() {
     window.addEventListener('pointercancel', release)
     window.addEventListener('blur', release)
     window.addEventListener('keydown', keyDown)
-    window.addEventListener('keyup', keyUp)
+    window.addEventListener('keyup', release)
     window.addEventListener('contextmenu', contextMenu)
     return () => {
       window.removeEventListener('pointerdown', press)
@@ -42,7 +42,7 @@ export function useHold() {
       window.removeEventListener('pointercancel', release)
       window.removeEventListener('blur', release)
       window.removeEventListener('keydown', keyDown)
-      window.removeEventListener('keyup', keyUp)
+      window.removeEventListener('keyup', release)
       window.removeEventListener('contextmenu', contextMenu)
     }
   }, [])

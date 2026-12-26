@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Leva, useControls } from 'leva'
@@ -32,6 +32,9 @@ const IDLE_HALF_WIDTH = 6.4
 /** What the opening view looks at. Left of the folds, to leave room for a headline. */
 const IDLE_TARGET = new THREE.Vector3(0, 0, 0)
 const IDLE_TARGET_NARROW = new THREE.Vector3(5.4, 0, 0)
+/** On narrow screens the ribbon moves down under the headline, by this part of half the
+ * screen's height. */
+const IDLE_DROP = 0.7
 
 /** Where the ridden ball waits: just out of sight behind the first fold, so that it
  * comes rolling out right after the press. */
@@ -62,12 +65,12 @@ const RIDE_DEPTH = WIDTH / 2
 const { damp, lerp, smootherstep, smoothstep } = THREE.MathUtils
 
 // Dev only: ?flight=0.5 opens part-way through the ride, ?angle=30&height=12 turn the
-// opening view, ?panel=0 hides the sliders.
+// opening view, ?panel=1 shows the sliders.
 const query = new URLSearchParams(import.meta.env.DEV ? window.location.search : '')
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function Scene() {
+function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
   const colors = useControls('Colours', {
     shadow: '#020b08',
     deep: '#06281e',
@@ -232,6 +235,10 @@ function Scene() {
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (e.pointerType === 'touch') return
+      if (!(e.target instanceof Element) || !e.target.closest('[data-hold-area]')) {
+        hover.current = null
+        return
+      }
       // Measured here, so that it also works through content laid over the canvas.
       const box = gl.domElement.getBoundingClientRect()
       hover.current ??= new THREE.Vector2()
@@ -250,6 +257,7 @@ function Scene() {
       document.documentElement.removeEventListener('pointerleave', out)
     }
   }, [gl])
+  const riding = useRef(false)
   const ballMeshes = useRef<(THREE.Mesh | null)[]>([])
   const state = useRef({ progress: 0, speed: 0, distance: enter + RIDE_FROM, mouse: new THREE.Vector2() })
   const scratch = useMemo(
@@ -337,6 +345,11 @@ function Scene() {
       if (s.progress < 1e-5) s.progress = 0
       s.speed = delta > 0 ? (s.progress - before) / delta : 0
     }
+    const nowRiding = held.current || s.progress > 0.03
+    if (nowRiding !== riding.current) {
+      riding.current = nowRiding
+      onRide(nowRiding)
+    }
     const chase = smootherstep(s.progress, SWING_FROM, SWING_TO)
     uniforms.uRide.value = chase
 
@@ -364,6 +377,7 @@ function Scene() {
     const turn = THREE.MathUtils.degToRad(view.angle) + s.mouse.x * 0.04
     const rise = THREE.MathUtils.degToRad(view.height) + s.mouse.y * 0.03
     q.idleTarget.lerpVectors(IDLE_TARGET, IDLE_TARGET_NARROW, narrow)
+    q.idleTarget.y += narrow * IDLE_DROP * idleDistance * Math.tan(((FOV / 2) * Math.PI) / 180)
     q.idlePosition
       .set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise))
       .multiplyScalar(idleDistance)
@@ -441,22 +455,36 @@ function Scene() {
   )
 }
 
-export function HeroCanvas() {
+/** The scene behind the hero. `onRide` reports when the ride starts and has rewound. */
+export default function HeroCanvas({ onRide }: { onRide: (riding: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Nothing is drawn while the hero is scrolled out of view.
+  const [visible, setVisible] = useState(true)
+  useEffect(() => {
+    // The margin matters: a hero that only touches the edge of the screen counts as visible.
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
+      rootMargin: '-4px',
+    })
+    if (box.current) observer.observe(box.current)
+    return () => observer.disconnect()
+  }, [])
+
   return (
-    <div className="hero-canvas" aria-hidden="true">
+    <div className="hero-canvas" aria-hidden="true" ref={box}>
       <div data-no-hold>
         <Leva
-          hidden={!import.meta.env.DEV || query.get('panel') === '0'}
+          hidden={!import.meta.env.DEV || query.get('panel') !== '1'}
           titleBar={{ title: 'Tune the look' }}
         />
       </div>
       <Canvas
         flat
+        frameloop={visible ? 'always' : 'never'}
         dpr={[1, 1.75]}
         camera={{ fov: FOV, near: 0.05, far: 90, position: [0, 0, FOG_DISTANCE] }}
         gl={{ antialias: false, powerPreference: 'high-performance' }}
       >
-        <Scene />
+        <Scene onRide={onRide} />
         <EffectComposer multisampling={4}>
           <Bloom mipmapBlur intensity={0.8} luminanceThreshold={0.4} luminanceSmoothing={0.3} />
         </EffectComposer>
