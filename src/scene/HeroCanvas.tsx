@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
 import { Leva, useControls } from 'leva'
@@ -19,6 +19,7 @@ import {
   ribbonVertex,
 } from './shaders'
 import { RIPPLE_COUNT, createRipples } from './ripples'
+import { createRideClock } from './rideClock'
 import { useHold } from './useHold'
 
 /** Slot 0 is the ball you ride with, the rest pass by on their own. */
@@ -40,12 +41,12 @@ const IDLE_DROP = 0.7
  * comes rolling out right after the press. */
 const RIDE_FROM = 11
 /** How far the ride goes on after the folds. The ribbon carries on into the fog. */
-const RIDE_BEYOND = 165
+const RIDE_BEYOND = 240
 const RIDE_RADIUS = 0.54
 
 /** Part of the ride during which the camera leaves the opening view for the ball. */
-const SWING_FROM = 0.01
-const SWING_TO = 0.13
+const SWING_FROM = 0.0075
+const SWING_TO = 0.1
 /** How sharply the ride reaches full speed; higher is more sudden. */
 const LAUNCH = 5
 /** Through the folds the camera keeps one steady heading, high above them, and never
@@ -70,7 +71,16 @@ const query = new URLSearchParams(import.meta.env.DEV ? window.location.search :
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
+interface RideEvents {
+  /** The ride has started, or has rewound. */
+  onRide: (riding: boolean) => void
+  /** Part of the ride's duration that has passed, 0 to 1, and the seconds since the ball
+   * began to race, negative before that. Called on every change; both run backwards while
+   * the ride rewinds. */
+  onElapsed: (part: number, racingFor: number) => void
+}
+
+function Scene({ onRide, onElapsed }: RideEvents) {
   const colors = useControls('Colours', {
     shadow: '#020b08',
     deep: '#06281e',
@@ -81,7 +91,7 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
   })
   const noise = useControls('Noise', {
     ribbonGrain: { value: 0.12, min: 0, max: 1.5, step: 0.01 },
-    backgroundGrain: { value: 0.45, min: 0, max: 1, step: 0.01 },
+    backgroundGrain: { value: 0.3, min: 0, max: 1, step: 0.01 },
     grainSize: { value: 0.8, min: 0.4, max: 4, step: 0.1 },
     dust: { value: 0.4, min: 0, max: 1, step: 0.01 },
   })
@@ -137,7 +147,6 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
       uRide: { value: 0 },
       uFogShift: { value: 0 },
       uPixelRatio: { value: 1 },
-      uAspect: { value: 1 },
       uShadow: { value: new THREE.Color() },
       uDeep: { value: new THREE.Color() },
       uBody: { value: new THREE.Color() },
@@ -215,7 +224,6 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
   uniforms.uGrainSize.value = noise.grainSize
   uniforms.uOpacity.value = noise.dust
   uniforms.uPixelRatio.value = viewport.dpr
-  uniforms.uAspect.value = aspect
   uniforms.uResolution.value.set(size.width, size.height).multiplyScalar(viewport.dpr)
   uniforms.uDustScale.value = THREE.MathUtils.clamp(size.height / 800, 0.4, 1.5)
   uniforms.uFogShift.value = idleDistance - FOG_DISTANCE
@@ -258,6 +266,24 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
     }
   }, [gl])
   const riding = useRef(false)
+  const shownProgress = useRef(0)
+
+  /** Speed while held: gentle through the folds, then racing once the ribbon runs straight. */
+  const nextSpeed = useCallback(
+    (progress: number, speed: number, delta: number) => {
+      const distance = line.distanceAt(progress * line.length)
+      const open = smootherstep(distance, leave + 6, leave + 50)
+      const cruise = lerp(ride.curveSpeed, ride.fullSpeed, open) / line.length
+      const brake = smoothstep(1 - progress, 0, 0.12)
+      return damp(Math.max(speed, 0), brake * cruise, LAUNCH, delta)
+    },
+    [line, leave, ride.curveSpeed, ride.fullSpeed],
+  )
+  const clock = useMemo(() => {
+    // A quarter of the way between the two speeds, the ball visibly takes off.
+    const racing = (ride.curveSpeed + (ride.fullSpeed - ride.curveSpeed) / 4) / line.length
+    return createRideClock(nextSpeed, racing)
+  }, [nextSpeed, ride.curveSpeed, ride.fullSpeed, line])
   const ballMeshes = useRef<(THREE.Mesh | null)[]>([])
   const state = useRef({ progress: 0, speed: 0, distance: enter + RIDE_FROM, mouse: new THREE.Vector2() })
   const scratch = useMemo(
@@ -328,22 +354,23 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
     }
     const time = uniforms.uTime.value
 
-    // Hold: roll gently through the folds, then race off once the ribbon runs straight.
-    const open = smootherstep(s.distance, leave + 6, leave + 50)
-    const cruise = lerp(ride.curveSpeed, ride.fullSpeed, open) / line.length
     // Release: snap back fast, then settle.
     if (ride.flight > 0) {
       s.progress = ride.flight
       s.speed = 0
     } else if (held.current) {
-      const brake = smoothstep(1 - s.progress, 0, 0.12)
-      s.speed = damp(Math.max(s.speed, 0), brake * cruise, LAUNCH, delta)
+      s.speed = nextSpeed(s.progress, s.speed, delta)
       s.progress = Math.min(1, s.progress + s.speed * delta)
     } else {
       const before = s.progress
       s.progress = damp(s.progress, 0, ride.rewind, delta)
       if (s.progress < 1e-5) s.progress = 0
       s.speed = delta > 0 ? (s.progress - before) / delta : 0
+    }
+    if (s.progress !== shownProgress.current) {
+      shownProgress.current = s.progress
+      const part = clock.elapsed(s.progress)
+      onElapsed(part, part * clock.seconds - clock.racingFrom)
     }
     const nowRiding = held.current || s.progress > 0.03
     if (nowRiding !== riding.current) {
@@ -455,8 +482,8 @@ function Scene({ onRide }: { onRide: (riding: boolean) => void }) {
   )
 }
 
-/** The scene behind the hero. `onRide` reports when the ride starts and has rewound. */
-export default function HeroCanvas({ onRide }: { onRide: (riding: boolean) => void }) {
+/** The scene behind the hero. */
+export default function HeroCanvas({ onRide, onElapsed }: RideEvents) {
   const box = useRef<HTMLDivElement>(null)
   // Nothing is drawn while the hero is scrolled out of view.
   const [visible, setVisible] = useState(true)
@@ -484,7 +511,7 @@ export default function HeroCanvas({ onRide }: { onRide: (riding: boolean) => vo
         camera={{ fov: FOV, near: 0.05, far: 90, position: [0, 0, FOG_DISTANCE] }}
         gl={{ antialias: false, powerPreference: 'high-performance' }}
       >
-        <Scene onRide={onRide} />
+        <Scene onRide={onRide} onElapsed={onElapsed} />
         <EffectComposer multisampling={4}>
           <Bloom mipmapBlur intensity={0.8} luminanceThreshold={0.4} luminanceSmoothing={0.3} />
         </EffectComposer>

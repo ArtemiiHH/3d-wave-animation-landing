@@ -38,17 +38,17 @@ const drift = /* glsl */ `
   }
 `
 
-/** The two soft glows of the background, also used to fade the ribbons into it. */
+/** The background: black, with dark green only in the bottom right corner. The ribbon
+ * fades into the same colours. */
 const backdropGlow = /* glsl */ `
   uniform float uRide;
-  uniform float uAspect;
   float backdropGlow(vec2 uv) {
-    vec2 p = (uv - vec2(0.64, 0.6)) * vec2(uAspect, 1.0);
-    float glow = exp(-dot(p, p) * 2.4) * 0.6;
-    vec2 q = (uv - vec2(0.05, 0.0)) * vec2(uAspect, 1.0);
-    glow += exp(-dot(q, q) * 3.5) * 0.2;
-    glow *= 1.0 - 0.55 * uRide;
-    return glow;
+    // 0 in the top left corner, 1 in the bottom right.
+    float corner = (uv.x + 1.0 - uv.y) * 0.5;
+    return smoothstep(0.76, 1.03, corner) * (1.0 - 0.45 * uRide);
+  }
+  vec3 backdropColor(float glow) {
+    return mix(vec3(0.0), mix(uDeep, uBody, 0.45), glow);
   }
 `
 
@@ -150,7 +150,7 @@ export const ribbonFragment = /* glsl */ `
     vec3 color = ramp(clamp(light, 0.0, 1.2));
     float fogStart = mix(24.0 + uFogShift, 14.0, uRide);
     float fogEnd = mix(60.0 + uFogShift, 58.0, uRide);
-    vec3 behind = mix(uShadow, uDeep, backdropGlow(gl_FragCoord.xy / uResolution));
+    vec3 behind = backdropColor(backdropGlow(gl_FragCoord.xy / uResolution));
     // Satin polish: soft lamps mirrored in the bends.
     vec3 R = reflect(-V, N);
     float lamps = pow(max(dot(R, normalize(vec3(-0.8, 0.15, 0.55))), 0.0), 26.0) * 0.3;
@@ -203,8 +203,8 @@ export const backdropVertex = /* glsl */ `
 `
 
 export const backdropFragment = /* glsl */ `
-  uniform vec3 uShadow;
   uniform vec3 uDeep;
+  uniform vec3 uBody;
   uniform float uTime;
   uniform float uGrain;
   varying vec2 vUv;
@@ -217,7 +217,7 @@ export const backdropFragment = /* glsl */ `
     float g = hash21(cell + floor(uTime * 12.0) * 17.0);
     // Multiplying keeps black areas quiet and makes the glow itself granular.
     glow *= mix(1.0, g * 2.0, clamp(uGrain, 0.0, 1.0));
-    gl_FragColor = vec4(mix(uShadow, uDeep, glow), 1.0);
+    gl_FragColor = vec4(backdropColor(glow), 1.0);
     #include <colorspace_fragment>
   }
 `
