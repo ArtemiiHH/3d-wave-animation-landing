@@ -299,31 +299,38 @@ button {
   pointer-events: none;
 }
 
-.ride-words span {
+.ride-words p {
   grid-area: 1 / 1;
-  white-space: nowrap;
+  white-space: pre;
   font-size: clamp(34px, min(11vw, 17vh), 128px);
   font-weight: 560;
   letter-spacing: -0.035em;
   line-height: 0.98;
-  opacity: 0;
-  transform: translateY(0.4em);
+  visibility: hidden;
 }
 
-/* Only a word that is on show, or has just left, moves; the rest wait in place. */
-.ride-words span[data-state] {
-  transition:
-    opacity 350ms,
-    transform 700ms var(--ease);
+.ride-words p[data-shown] {
+  visibility: visible;
 }
 
-.ride-words span[data-state='shown'] {
-  opacity: 1;
-  transform: none;
+.ride-words span {
+  position: relative;
 }
 
-.ride-words span[data-state='past'] {
-  transform: translateY(-0.4em);
+/* The real letter keeps its place while others flicker over it. */
+.ride-words span:not([data-state='settled']) {
+  color: transparent;
+}
+
+.ride-words span[data-state='scrambled']::after {
+  content: attr(data-glyph);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  /* The letter's own box, so that both stand on the same line. */
+  line-height: normal;
+  color: var(--mint);
 }
 
 /* Around the pointer: how much of the ride has passed. */
@@ -1033,9 +1040,6 @@ form .button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ride-words span[data-state] {
-    transform: none;
-  }
   *,
   *::before,
   *::after {

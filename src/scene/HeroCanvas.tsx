@@ -280,8 +280,8 @@ function Scene({ onRide, onElapsed }: RideEvents) {
     [line, leave, ride.curveSpeed, ride.fullSpeed],
   )
   const clock = useMemo(() => {
-    // Halfway between the two speeds the ball visibly takes off.
-    const racing = (ride.curveSpeed + ride.fullSpeed) / 2 / line.length
+    // A quarter of the way between the two speeds, the ball visibly takes off.
+    const racing = (ride.curveSpeed + (ride.fullSpeed - ride.curveSpeed) / 4) / line.length
     return createRideClock(nextSpeed, racing)
   }, [nextSpeed, ride.curveSpeed, ride.fullSpeed, line])
   const ballMeshes = useRef<(THREE.Mesh | null)[]>([])

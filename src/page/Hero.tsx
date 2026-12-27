@@ -1,7 +1,7 @@
 import { Component, type ReactNode, Suspense, lazy, useCallback, useRef, useState } from 'react'
 import { HoldRing, type HoldRingHandle } from './HoldRing'
 import { Logo } from './Logo'
-import { RideWords, wordAt } from './RideWords'
+import { RideWords, type RideWordsHandle } from './RideWords'
 
 // The 3D scene is by far the heaviest part, so the words do not wait for it.
 const HeroCanvas = lazy(() => import('../scene/HeroCanvas'))
@@ -20,12 +20,12 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 export function Hero() {
   const [riding, setRiding] = useState(false)
   const ring = useRef<HoldRingHandle>(null)
-  const [word, setWord] = useState(-1)
+  const words = useRef<RideWordsHandle>(null)
   const lastPart = useRef(0)
   const followRide = useCallback((part: number, racingFor: number) => {
     ring.current?.fill(part)
     // No words on the way back.
-    setWord(part >= lastPart.current ? wordAt(racingFor) : -1)
+    words.current?.show(part >= lastPart.current ? racingFor : -1)
     lastPart.current = part
   }, [])
 
@@ -66,7 +66,7 @@ export function Hero() {
         </div>
       </div>
 
-      <RideWords current={word} />
+      <RideWords ref={words} />
 
       <HoldRing ref={ring} />
     </section>
