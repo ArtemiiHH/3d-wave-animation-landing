@@ -18,7 +18,7 @@ export function Contact() {
       `${data.get('message')}`,
     ].join('\n')
     window.location.href = `mailto:${SALES_EMAIL}?subject=${encodeURIComponent(
-      'Payments for our business',
+      'Demo request',
     )}&body=${encodeURIComponent(body)}`
     setOpened(true)
   }
@@ -27,8 +27,8 @@ export function Contact() {
     <section className="section section--dark" id="contact" aria-labelledby="contact-title">
       <div className="wrap contact">
         <div className="contact__intro">
-          <h2 id="contact-title">Talk to sales about your payments</h2>
-          <p>Tell us how you take payments today. These three things help us give you a useful answer:</p>
+          <h2 id="contact-title">See a demo with our sales team</h2>
+          <p>Tell us how you take payments today. These three things help us set up a demo that fits:</p>
           <ul>
             <li>the payment provider you use now, if you have one</li>
             <li>roughly how much you process in a month</li>

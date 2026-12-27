@@ -86,11 +86,15 @@ const EDGE: Knot[] = [
   { at: [182, 3, -128], up: [-0.1, 1, 0] },
   { at: [194, 2.4, -140], up: [-0.1, 1, 0.1] },
   { at: [208, 2, -149], up: [0, 1, 0.1] },
-  { at: [222, 2.4, -157] },
+  { at: [222, 2.4, -157], up: [0.1, 1, 0] },
+  { at: [235, 3, -167], up: [0, 1, 0] },
+  { at: [246, 3.2, -179], up: [-0.1, 1, 0] },
+  { at: [258, 2.8, -190], up: [-0.1, 1, 0.1] },
+  { at: [272, 2.2, -198] },
 ]
 const UPRIGHT: [number, number, number] = [0.08, 1, 0]
 
-const SAMPLES = 1500
+const SAMPLES = 1760
 const SMOOTHING_PASSES = 24
 /** Half the stretch averaged for the camera's path, in world units. */
 const CALM = 16

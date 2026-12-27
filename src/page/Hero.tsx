@@ -1,5 +1,7 @@
-import { Component, type ReactNode, Suspense, lazy, useState } from 'react'
+import { Component, type ReactNode, Suspense, lazy, useCallback, useRef, useState } from 'react'
+import { HoldRing, type HoldRingHandle } from './HoldRing'
 import { Logo } from './Logo'
+import { RideWords, wordAt } from './RideWords'
 
 // The 3D scene is by far the heaviest part, so the words do not wait for it.
 const HeroCanvas = lazy(() => import('../scene/HeroCanvas'))
@@ -17,12 +19,21 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 export function Hero() {
   const [riding, setRiding] = useState(false)
+  const ring = useRef<HoldRingHandle>(null)
+  const [word, setWord] = useState(-1)
+  const lastPart = useRef(0)
+  const followRide = useCallback((part: number, racingFor: number) => {
+    ring.current?.fill(part)
+    // No words on the way back.
+    setWord(part >= lastPart.current ? wordAt(racingFor) : -1)
+    lastPart.current = part
+  }, [])
 
   return (
     <section className="hero" data-hold-area data-riding={riding || undefined} aria-labelledby="hero-title">
       <SceneBoundary>
         <Suspense fallback={null}>
-          <HeroCanvas onRide={setRiding} />
+          <HeroCanvas onRide={setRiding} onElapsed={followRide} />
         </Suspense>
       </SceneBoundary>
 
@@ -34,7 +45,7 @@ export function Hero() {
           <a href="#payments">Payments</a>
           <a href="#methods">Payment methods</a>
           <a className="button button--small" href="#contact">
-            Talk to sales
+            See demo
           </a>
         </nav>
       </header>
@@ -47,7 +58,7 @@ export function Hero() {
         </p>
         <div className="actions">
           <a className="button" href="#contact">
-            Talk to sales
+            See demo
           </a>
           <a className="button button--quiet" href="#payments">
             See the dashboard
@@ -55,12 +66,9 @@ export function Hero() {
         </div>
       </div>
 
-      <div className="hero__foot wrap">
-        <button type="button" className="hold" data-hold>
-          <span className="hold__ball" aria-hidden="true" />
-          Press and hold to follow a payment
-        </button>
-      </div>
+      <RideWords current={word} />
+
+      <HoldRing ref={ring} />
     </section>
   )
 }
